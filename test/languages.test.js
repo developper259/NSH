@@ -354,7 +354,7 @@ test("Python prefixed triple strings keep their state", () => {
   }
 });
 
-test("Python type hints skip dictionary keys and keep real annotations", () => {
+test("Python annotations skip dictionary keys and retain independent type tokens", () => {
   const dictionary = tokensFor(Python, '{"a": value, "b": 2}\n{x: value}');
   assert.equal(
     dictionary.filter((token) => token.type === "type-hint").length,
@@ -366,9 +366,11 @@ test("Python type hints skip dictionary keys and keep real annotations", () => {
     "def f(a: int, b: str):\n    pass\nx: int = 1",
   );
   assert.ok(
-    annotations.some((token) => token.type === "type-hint" && token.value.includes("int")),
-    "parameter annotation missing",
+    annotations.some((token) => token.type === "type" && token.value === "int"),
+    "native type token missing",
   );
+  assert.ok(annotations.some((token) => token.type === "parameter" && token.value === "a"));
+  assert.ok(annotations.some((token) => token.type === "delimiter" && token.value === ":"));
 });
 
 test("Python complex numbers are single tokens", () => {
@@ -646,6 +648,207 @@ test("Python exposes f-string expressions and modern numbers", () => {
     tokens.some((token) => token.value === "1.2e-5"),
     true,
   );
+});
+
+test("Python classifies parameters, native types and annotation punctuation", () => {
+  const tokens = tokensFor(
+    Python,
+    "def example(a: int, b: str, c: float) -> None:\n    pass",
+  );
+  const token = (value) => tokens.find((item) => item.value === value);
+
+  assert.equal(token("def").type, "keyword");
+  assert.equal(token("example").type, "function");
+  for (const value of ["a", "b", "c"]) {
+    assert.equal(token(value).type, "parameter", value);
+  }
+  for (const value of ["int", "str", "float"]) {
+    assert.equal(token(value).type, "type", value);
+    assert.equal(token(value).className, "nsh-type", value);
+  }
+  assert.equal(token("None").type, "keyword");
+  assert.equal(token("pass").type, "keyword");
+  assert.equal(token("->").type, "operator");
+  assert.equal(tokens.filter((item) => item.value === ":").length, 4);
+  assert.ok(tokens.filter((item) => item.value === ":").every((item) => item.type === "delimiter"));
+  assert.ok(tokens.filter((item) => item.value === ":").every((item) => item.className === "nsh-bracket"));
+});
+
+test("Python classifies nested, qualified and custom annotation types structurally", () => {
+  const samples = [
+    ["def example(values: List[int]) -> List[str]: pass", ["List", "int", "str"]],
+    ["def example(data: Dict[str, List[int]]) -> Optional[bool]: pass", ["Dict", "str", "List", "int", "Optional", "bool"]],
+    ["def example(value: int | None) -> str: pass", ["int", "str"]],
+    ["def example(items: list[dict[str, int]]) -> None: pass", ["list", "dict", "str", "int"]],
+    ["def example(user: CustomClass) -> CustomResult: pass", ["CustomClass", "CustomResult"]],
+    ["def example(data: typing.List[int]) -> None: pass", ["typing", "List", "int"]],
+  ];
+
+  for (const [source, typeNames] of samples) {
+    const tokens = tokensFor(Python, source);
+    for (const name of typeNames) {
+      assert.equal(tokens.find((item) => item.value === name).type, "type", `${source}: ${name}`);
+    }
+    assert.ok(tokens.filter((item) => item.value === ":").every((item) => item.type === "delimiter"));
+  }
+
+  const qualified = tokensFor(Python, "def f(data: typing.List[int]): pass");
+  assert.equal(qualified.find((item) => item.value === ".").type, "delimiter");
+  const union = tokensFor(Python, "def f(value: int | None): pass");
+  assert.ok(union.some((item) => item.value === "|" && item.type === "operator"));
+
+  const outsideAnnotation = tokensFor(Python, "Result = CustomClass\nvalue = lower_case");
+  assert.equal(outsideAnnotation.find((item) => item.value === "Result").type, "variable");
+  assert.equal(outsideAnnotation.find((item) => item.value === "CustomClass").type, "variable");
+});
+
+test("Python separates annotations from dictionaries, slices and structural colons", () => {
+  const source = [
+    'data = {"key": 42}',
+    "values = items[1:5]",
+    "if ready:",
+    "    pass",
+    "class User:",
+    "    name: str",
+    "    age: int",
+  ].join("\n");
+  const tokens = tokensFor(Python, source);
+  const colons = tokens.filter((item) => item.value === ":");
+
+  assert.equal(colons.length, 6);
+  assert.ok(colons.every((item) => item.type === "delimiter"));
+  assert.equal(tokens.find((item) => item.value === "42").type, "number");
+  assert.equal(tokens.find((item) => item.value === "1").type, "number");
+  assert.equal(tokens.find((item) => item.value === "5").type, "number");
+  assert.equal(tokens.find((item) => item.value === "User").type, "type");
+  assert.equal(tokens.find((item) => item.value === "str").type, "type");
+  assert.equal(tokens.find((item) => item.value === "int").type, "type");
+});
+
+test("Python carries multiline annotations and quoted forward references safely", () => {
+  const tokenizer = new Tokenizer(new Python());
+  const multiline = tokenizer.tokenizeWithState([
+    "def f(",
+    "    value: Dict[str,",
+    "        List[int]],",
+    ") -> Optional[",
+    "    User",
+    "]:",
+    "    pass",
+  ].join("\n"));
+  const first = (value) => multiline.tokens.find((item) => item.value === value);
+
+  for (const value of ["Dict", "str", "List", "int", "Optional", "User"]) {
+    assert.equal(first(value).type, "type", value);
+  }
+  assert.equal(first("value").type, "parameter");
+  assert.equal(first("pass").type, "keyword");
+  assert.deepEqual(multiline.finalStateStack, ["root"]);
+
+  const quoted = tokenizer.tokenizeWithState('def f(value: "CustomClass") -> \'Result\': pass');
+  assert.ok(quoted.tokens.some((item) => item.type === "string" && item.value === '"CustomClass"'));
+  assert.ok(quoted.tokens.some((item) => item.type === "string" && item.value === "'Result'"));
+  assert.deepEqual(quoted.finalStateStack, ["root"]);
+
+  const blankContinuation = tokenizer.tokenizeWithState([
+    "def f(",
+    "    value:",
+    "",
+    "        List[int],",
+    ") -> None:",
+    "    pass",
+  ].join("\n"));
+  assert.equal(blankContinuation.tokens.find((item) => item.value === "List").type, "type");
+  assert.deepEqual(blankContinuation.finalStateStack, ["root"]);
+});
+
+test("Python keeps incomplete function and annotation states local and usable", () => {
+  const tokenizer = new Tokenizer(new Python());
+  const incompleteHeader = tokenizer.tokenizeWithState("def incomplete(value: List[");
+
+  assert.equal(incompleteHeader.tokens.find((item) => item.value === "incomplete").type, "function");
+  assert.equal(incompleteHeader.tokens.find((item) => item.value === "value").type, "parameter");
+  assert.equal(incompleteHeader.tokens.find((item) => item.value === "List").type, "type");
+  assert.deepEqual(incompleteHeader.finalStateStack.slice(-2), ["pythonType", "pythonType"]);
+
+  const completedThenNext = tokenizer.tokenizeWithState("count: int\nnext = Other");
+  assert.equal(completedThenNext.tokens.find((item) => item.value === "next").type, "variable");
+  assert.equal(completedThenNext.tokens.find((item) => item.value === "Other").type, "variable");
+  assert.deepEqual(completedThenNext.finalStateStack, ["root"]);
+});
+
+test("Python literals and builtin shadowing keep their syntax categories", () => {
+  const tokens = tokensFor(
+    Python,
+    'flag = True\nmissing = None\ntext = "value"\nnext = 42\nconverted = int("2")',
+  );
+
+  assert.equal(tokens.find((item) => item.value === "True").type, "keyword");
+  assert.equal(tokens.find((item) => item.value === "None").type, "keyword");
+  assert.equal(tokens.find((item) => item.value === '"value"').type, "string");
+  assert.equal(tokens.find((item) => item.value === "42").type, "number");
+  assert.equal(tokens.find((item) => item.value === "next").type, "variable");
+  assert.equal(tokens.find((item) => item.value === "int").type, "builtin");
+});
+
+test("type categories have consistent classes across supported languages", () => {
+  for (const [definition, source] of [
+    [TypeScript, "const value: number = 1;"],
+    [Java, "String value;"],
+    [CPP, "int value;"],
+    [C, "int value;"],
+    [Go, "var value int"],
+    [Rust, "let value: bool;"],
+    [SQL, "CREATE TABLE t (value INTEGER);"],
+  ]) {
+    const type = tokensFor(definition, source).find((item) => item.type === "type");
+    assert.ok(type, `${definition.name} should emit a type token`);
+    assert.equal(type.className, "nsh-type", definition.name);
+  }
+});
+
+test("fallback classes preserve semantic type, property and delimiter categories", () => {
+  const language = {
+    name: "semantic-class-fallback-test",
+    extensions: [".semantic-class-fallback-test"],
+    getStates: () => ({
+      root: [
+        { name: "type", pattern: /T/g },
+        { name: "property", pattern: /p/g },
+        { name: "delimiter", pattern: /,/g },
+        { name: "generic", pattern: /G/g },
+        { name: "class-name", pattern: /C/g },
+        { name: "type-hint", pattern: /H/g },
+        { name: "type-separator", pattern: /:/g },
+        { name: "parameter", pattern: /a/g },
+      ],
+    }),
+  };
+  const tokens = new Highlighter(language, { includeClasses: true })
+    .highlight("Tp,GCH:a").tokens;
+
+  assert.deepEqual(tokens.map((token) => [token.type, token.className]), [
+    ["type", "nsh-type"],
+    ["property", "nsh-property"],
+    ["delimiter", "nsh-bracket"],
+    ["generic", "nsh-type"],
+    ["class-name", "nsh-type"],
+    ["type-hint", "nsh-type"],
+    ["type-separator", "nsh-operator"],
+    ["parameter", "nsh-variable"],
+  ]);
+});
+
+test("property tokens use one semantic class across code and stylesheets", () => {
+  const css = tokensFor(CSS, "body { color: red; }");
+  const sass = tokensFor(Sass, "body\n  color: red");
+  const cssProperty = css.find((token) => token.type === "property");
+  const sassProperty = sass.find((token) => token.type === "property");
+
+  assert.equal(cssProperty.value, "color");
+  assert.equal(sassProperty.value, "color");
+  assert.equal(cssProperty.className, "nsh-property");
+  assert.equal(sassProperty.className, "nsh-property");
 });
 
 test("Python f-string prefixes and escaped quotes retain the f-string state", () => {

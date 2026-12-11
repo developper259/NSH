@@ -23,7 +23,7 @@ const sassInterpolation: TokenType = {
 const sassProperty: TokenType = {
   name: "property",
   pattern: /[A-Za-z-][A-Za-z0-9_-]*(?=\s*:)/g,
-  className: "nsh-keyword",
+  className: "nsh-property",
   context: isNotSelectorPseudo,
 };
 

@@ -187,7 +187,7 @@ export class Java implements LanguageDefinition {
         {
           name: "type",
           pattern: new RegExp(`\\b(${this.javaTypes.join("|")})\\b`, "g"),
-          className: "nsh-keyword",
+          className: "nsh-type",
         },
         {
           name: "builtin",
@@ -238,7 +238,7 @@ export class Java implements LanguageDefinition {
         {
           name: "generic",
           pattern: /(?<=[a-zA-Z_$])<[a-zA-Z][a-zA-Z0-9_,\s<>\[\]?]*>/g,
-          className: "nsh-keyword",
+          className: "nsh-type",
           context: isJavaGeneric,
         },
         createFunctionToken(),

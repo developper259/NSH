@@ -234,7 +234,28 @@ test("Markdown dispatches fenced code to embedded languages", () => {
     ["```python", "def f(a: int):", "    return a", "```"].join("\n"),
   );
   assertToken(python, "def", "keyword");
-  assert.ok(python.some((token) => token.type === "type-hint"));
+  assertToken(python, "a", "parameter");
+  assertToken(python, "int", "type");
+  assertToken(python, ":", "delimiter");
+
+  const multilinePython = tokenize(
+    new Markdown(),
+    [
+      "```python",
+      "def f(",
+      "    value: List[",
+      "        Dict[str, int]],",
+      ") -> Optional[",
+      "    User",
+      "]:",
+      "    pass",
+      "```",
+    ].join("\n"),
+  );
+  for (const value of ["value", "List", "Dict", "str", "int", "Optional", "User"]) {
+    const type = value === "value" ? "parameter" : "type";
+    assertToken(multilinePython, value, type);
+  }
 
   const html = tokenize(
     new Markdown(),

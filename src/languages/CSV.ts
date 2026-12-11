@@ -28,7 +28,7 @@ export class CSV implements LanguageDefinition {
     { name: "string", pattern: QUOTED_FIELD, className: "nsh-string" },
     { name: "number", pattern: CSV_NUMBER, className: "nsh-number" },
     { name: "string", pattern: UNQUOTED_FIELD, className: "nsh-string" },
-    { name: "delimiter", pattern: /,/g, className: "nsh-operator" },
+    { name: "delimiter", pattern: /,/g, className: "nsh-bracket" },
   ];
 
   public getStates(): Record<string, TokenType[]> {

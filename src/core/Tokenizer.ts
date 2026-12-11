@@ -211,6 +211,8 @@ export class Tokenizer {
       }
     }
 
+    this.language.onLineEnd?.(line, tokens, stateStack, lineIndex);
+
     return { tokens, finalStateStack: stateStack };
   }
 

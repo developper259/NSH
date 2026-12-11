@@ -38,7 +38,9 @@ test("long Python annotation lines stay linear and valid", () => {
   const line = "a: int, ".repeat(5000);
   const tokens = new Tokenizer(new Python()).tokenize(line);
   assertValidCoverage(line, tokens);
-  assert.ok(tokens.some((token) => token.type === "type-hint"));
+  assert.equal(tokens.filter((token) => token.type === "type").length, 5000);
+  assert.equal(tokens.filter((token) => token.value === ":").length, 5000);
+  assert.ok(tokens.filter((token) => token.value === ":").every((token) => token.type === "delimiter"));
 });
 
 test("long C++ comparison lines stay linear and valid", () => {

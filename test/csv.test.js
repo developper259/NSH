@@ -58,4 +58,5 @@ test("CSV does not emit dead linebreak or operator token types", () => {
   assert.equal(tokens.filter((token) => token.type === "linebreak").length, 0);
   assert.equal(tokens.filter((token) => token.type === "operator").length, 0);
   assert.equal(tokens.filter((token) => token.type === "delimiter").length, 2);
+  assert.ok(tokens.filter((token) => token.type === "delimiter").every((token) => token.className === "nsh-bracket"));
 });

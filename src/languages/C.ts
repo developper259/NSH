@@ -172,7 +172,7 @@ export class C implements LanguageDefinition {
         {
           name: "type",
           pattern: new RegExp(`\\b(${this.cTypes.join("|")})\\b`, "g"),
-          className: "nsh-keyword",
+          className: "nsh-type",
         },
         {
           name: "builtin",

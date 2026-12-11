@@ -1,4 +1,4 @@
-import { TokenType } from './token';
+import { Token, TokenType } from './token';
 
 export interface LanguageDefinition {
   name: string;
@@ -14,5 +14,16 @@ export interface LanguageDefinition {
    * callback ignores its `lineIndex` argument.
    */
   lineIndexSensitive?: boolean;
+  /**
+   * Optional physical-line boundary hook for lexical states that need to
+   * expire or continue based on an incomplete construct. It runs after each
+   * line is tokenized and before the next line receives the state stack.
+   */
+  onLineEnd?: (
+    line: string,
+    tokens: Token[],
+    stateStack: string[],
+    lineIndex: number,
+  ) => void;
   getStates(): Record<string, TokenType[]>;
 }

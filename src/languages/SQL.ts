@@ -236,7 +236,7 @@ export class SQL implements LanguageDefinition {
         {
           name: "type",
           pattern: caseInsensitiveWordPattern(SQL_TYPES),
-          className: "nsh-keyword",
+          className: "nsh-type",
         },
         {
           name: "function",

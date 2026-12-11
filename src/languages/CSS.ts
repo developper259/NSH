@@ -176,7 +176,7 @@ export class CSS implements LanguageDefinition {
   private propertyRule: TokenType = {
     name: "property",
     pattern: /(?!\d)[a-zA-Z0-9_-]+(?=\s*:)/g,
-    className: "nsh-keyword",
+    className: "nsh-property",
   };
 
   private importantRule: TokenType = {

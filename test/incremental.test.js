@@ -3,6 +3,7 @@ const test = require("node:test");
 const { IncrementalDocument } = require("../dist/cjs/core/IncrementalDocument");
 const { Tokenizer } = require("../dist/cjs/core/Tokenizer");
 const { JavaScript } = require("../dist/cjs/languages/JavaScript");
+const { Python } = require("../dist/cjs/languages/Python");
 
 test("retokenizes multiline dependents until state convergence", () => {
   const document = new IncrementalDocument(
@@ -25,6 +26,28 @@ test("supports line insertion and deletion", () => {
   document.updateLines(0, 1, []);
   assert.equal(document.getLines().length, 1);
   assert.equal(document.getLines()[0].tokens[1].value, "b");
+});
+
+test("Python annotation edits preserve incremental token and state equivalence", () => {
+  const tokenizer = new Tokenizer(new Python());
+  const lines = [
+    "def f(",
+    "    value: List[int],",
+    ") -> None:",
+    "    pass",
+    "count: int = 0",
+  ];
+  const document = new IncrementalDocument(tokenizer, lines.join("\n"));
+
+  lines[1] = "    value: Dict[str, List[int]],";
+  document.updateLines(1, 1, [lines[1]]);
+
+  assert.deepEqual(
+    document.getTokens(),
+    tokenizer.tokenizeWithState(lines.join("\n")).tokens,
+  );
+  assert.deepEqual(document.getLine(4).stateAfter, ["root"]);
+  assert.equal(document.getLine(4).tokens.find((token) => token.value === "int").type, "type");
 });
 
 test("converges across inserted lines without retokenizing the suffix", () => {

@@ -89,6 +89,20 @@ export class Markdown implements LanguageDefinition {
   aliases = ["md"];
   lineIndexSensitive = false;
 
+  public onLineEnd(
+    line: string,
+    tokens: Token[],
+    stateStack: string[],
+    lineIndex: number,
+  ): void {
+    for (const entry of EMBEDDED_LANGUAGES) {
+      if (!entry.language.onLineEnd) continue;
+      if (stateStack.some((state) => state.startsWith(entry.prefix))) {
+        entry.language.onLineEnd(line, tokens, stateStack, lineIndex);
+      }
+    }
+  }
+
   public getStates(): Record<string, TokenType[]> {
     if (markdownStates) return markdownStates;
 
