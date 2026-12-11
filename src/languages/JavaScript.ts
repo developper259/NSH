@@ -15,7 +15,7 @@ import {
 
 export class JavaScript implements LanguageDefinition {
   name = "javascript";
-  extensions = [".js", ".mjs"];
+  extensions = [".js", ".mjs", ".cjs"];
   aliases = ["js"];
 
   private jsKeywords = [

@@ -50,6 +50,7 @@ test("built-in aliases and detection are available", () => {
   assert.equal(defaultRegistry.getLanguage("js").name, "javascript");
   assert.equal(defaultRegistry.getLanguage("c++").name, "cpp");
   assert.equal(Highlighter.detectLanguage("ts"), "typescript");
+  assert.equal(Highlighter.detectLanguage(".cjs"), "javascript");
   assert.equal(Highlighter.detectLanguage(".CSV"), "csv");
   assert.equal(Highlighter.detectLanguage(".jsx"), "jsx");
   assert.equal(Highlighter.detectLanguage(".tsx"), "tsx");
